@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+
+<html lang="ar" dir="rtl">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>IHSA2 SOWAR</title>
+
+<style>
+
+body{font-family:Arial;background:#f2f4f7;margin:0;padding:15px;color:#222}
+
+h2{text-align:center;color:#17365d}
+
+.box{background:white;padding:15px;margin:12px 0;border-radius:12px;box-shadow:0 2px 8px #ddd}
+
+input,button{font-size:17px;padding:12px;border-radius:8px;border:1px solid #ccc}
+
+input{width:100%;box-sizing:border-box;margin:7px 0}
+
+button{background:#17365d;color:white;border:0;margin:5px;cursor:pointer}
+
+.green{background:#16834a}
+
+.red{background:#b83232}
+
+.person{border-top:1px solid #ddd;padding:12px 0}
+
+.photos{display:flex;flex-wrap:wrap;gap:6px}
+
+.photos img{width:75px;height:75px;object-fit:cover;border-radius:7px}
+
+.small{font-size:14px;color:#555}
+
+</style>
+
+</head>
+
+<body>
+
+<h2>📸 IHSA2 SOWAR</h2>
+
+<div class="box">
+
+<h3>إضافة اسم</h3>
+
+<input id="personName" placeholder="كتب الاسم هنا">
+
+<button onclick="addPerson()">إضافة الاسم</button>
+
+</div>
+
+<div class="box">
+
+<h3>الإحصائيات</h3>
+
+<p>عدد الأشخاص: <b id="peopleCount">0</b></p>
+
+<p>مجموع الصور: <b id="totalCount">0</b></p>
+
+</div>
+
+<div id="people"></div>
+
+<script>
+
+let db;
+
+let currentId=null;
+
+let queue=[];
+
+const request=indexedDB.open("ihsa2SowarDB",1);
+
+request.onupgradeneeded=e=>{
+
+ db=e.target.result;
+
+ if(!db.objectStoreNames.contains("people"))
+
+ db.createObjectStore("people",{keyPath:"id",autoIncrement:true});
+
+ if(!db.objectStoreNames.contains("photos"))
+
+ db.createObjectStore("photos",{keyPath:"id",autoIncrement:true});
+
+};
+
+request.onsuccess=e=>{
+
+ db=e.target.result;
+
+ showPeople();
+
+};
+
+function addPerson(){
+
+ let name=document.getElementById("personName").value.trim();
+
+ if(!name)return alert("كتب الاسم أولا");
+
+ let tx=db.transaction("people","readwrite");
+
+ tx.objectStore("people").add({name});
+
+ tx.oncomplete=()=>{
+
+ document.getElementById("personName").value="";
+
+ showPeople();
+
+ };
+
+}
+
+function showPeople(){
+
+ let tx=db.transaction(["people","photos"],"readonly");
+
+ let p=tx.objectStore("people");
+
+ let ph=tx.objectStore("photos");
+
+ let people=p.getAll();
+
+ let photos=ph.getAll();
+
+ Promise.all([
+
+ new Promise(r=>people.onsuccess=()=>r(people.result)),
+
+ new Promise(r=>photos.onsuccess=()=>r(photos.result))
+
+ ]).then(([persons,pics])=>{
+
+ let html="";
+
+ let total=0;
+
+ persons.forEach(person=>{
+
+ let mine=pics.filter(x=>x.personId===person.id);
+
+ total+=mine.length;
+
+ html+=`<div class="box person">
+
+ <h3>${escapeText(person.name)}</h3>
+
+ <p>عدد الصور: <b>${mine.length}</b></p>
+
+ <button onclick="startCamera(${person.id})">📷 تصوير / إضافة صور</button>
+
+ <button class="red" onclick="deletePerson(${person.id})">حذف الاسم</button>
+
+ <div class="photos">`;
+
+ mine.forEach(pic=>{
+
+ let url=URL.createObjectURL(pic.image);
+
+ html+=`<img src="${url}">`;
+
+ });
+
+ html+=`</div></div>`;
+
+ });
+
+ document.getElementById("people").innerHTML=html||"ما كاين حتى اسم حاليا";
+
+ document.getElementById("peopleCount").textContent=persons.length;
+
+ document.getElementById("totalCount").textContent=total;
+
+ });
+
+}
+
+function escapeText(s){
+
+ return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+}
+
+function startCamera(id){
+
+ currentId=id;
+
+ queue=[];
+
+ let old=document.getElementById("cameraInput");
+
+ if(old)old.remove();
+
+ let input=document.createElement("input");
+
+ input.id="cameraInput";
+
+ input.type="file";
+
+ input.accept="image/*";
+
+ input.capture="environment";
+
+ input.style.display="none";
+
+ input.onchange=()=>{
+
+ if(input.files.length){
+
+ queue.push(input.files[0]);
+
+ showQueue();
+
+ }
+
+ input.remove();
+
+ };
+
+ document.body.appendChild(input);
+
+ input.click();
+
+}
+
+function showQueue(){
+
+ let old=document.getElementById("queueBox");
+
+ if(old)old.remove();
+
+ let box=document.createElement("div");
+
+ box.id="queueBox";
+
+ box.className="box";
+
+ box.innerHTML="<h3>الصور قبل الحفظ</h3>";
+
+ queue.forEach((file,i)=>{
+
+ let url=URL.createObjectURL(file);
+
+ let img=document.createElement("img");
+
+ img.src=url;
+
+ img.style.width="75px";
+
+ img.style.height="75px";
+
+ img.style.objectFit="cover";
+
+ img.style.margin="4px";
+
+ img.onclick=()=>{queue.splice(i,1);showQueue();};
+
+ box.appendChild(img);
+
+ });
+
+ let info=document.createElement("p");
+
+ info.className="small";
+
+ info.textContent="اضغط على الصورة لإزالتها من اللائحة";
+
+ box.appendChild(info);
+
+ let add=document.createElement("button");
+
+ add.textContent="إضافة صورة أخرى";
+
+ add.onclick=()=>startCamera(currentId);
+
+ box.appendChild(add);
+
+ let save=document.createElement("button");
+
+ save.className="green";
+
+ save.textContent="حفظ الكل ("+queue.length+")";
+
+ save.onclick=saveAll;
+
+ box.appendChild(save);
+
+ let cancel=document.createElement("button");
+
+ cancel.className="red";
+
+ cancel.textContent="إلغاء";
+
+ cancel.onclick=()=>{queue=[];box.remove();};
+
+ box.appendChild(cancel);
+
+ document.body.appendChild(box);
+
+}
+
+function saveAll(){
+
+ if(!queue.length)return alert("ما كايناش صور للحفظ");
+
+ let tx=db.transaction("photos","readwrite");
+
+ let store=tx.objectStore("photos");
+
+ queue.forEach(file=>{
+
+ store.add({personId:currentId,image:file});
+
+ });
+
+ tx.oncomplete=()=>{
+
+ queue=[];
+
+ let box=document.getElementById("queueBox");
+
+ if(box)box.remove();
+
+ showPeople();
+
+ alert("تم حفظ الصور بنجاح");
+
+ };
+
+}
+
+function deletePerson(id){
+
+ if(!confirm("واش متأكد من حذف الاسم والصور ديالو؟"))return;
+
+ let tx=db.transaction(["people","photos"],"readwrite");
+
+ tx.objectStore("people").delete(id);
+
+ let store=tx.objectStore("photos");
+
+ let req=store.getAll();
+
+ req.onsuccess=()=>{
+
+ req.result.filter(x=>x.personId===id).forEach(x=>store.delete(x.id));
+
+ };
+
+ tx.oncomplete=showPeople;
+
+}
+
+</script>
+
+</body>
+
+</html>
