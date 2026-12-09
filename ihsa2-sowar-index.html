@@ -1,13 +1,32 @@
-<!doctype html>
-<html lang="ar" dir="rtl">
-<head>
+<html lang="ar" dir="rtl"><head><style>
+@font-face {
+  font-family: "Optimistic";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/OptimisticAI_VF_Optimized.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Optimistic Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/OptimisticMono_W_TextRegular.woff2") format("woff2");
+}
+:where(html) {
+  font-family: "Optimistic", system-ui, sans-serif;
+}
+:where(code, pre, kbd, samp) {
+  font-family: "Optimistic Mono", ui-monospace, monospace;
+}
+</style>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#152238">
 <title>IHSA2 SOWAR</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;padding:15px 13px 40px;max-width:700px;margin-inline:auto;background:#f3f5f8;color:#172033;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-header{background:#152238;color:white;border-radius:18px;padding:20px;margin-bottom:14px}h1{font-size:23px;margin:0 0 6px}.sub{color:#cbd5e1;font-size:13px}
 .panel,.person{background:#fff;border:1px solid #e1e6ed;border-radius:15px;padding:14px;margin-bottom:12px}
 .row{display:flex;gap:8px;align-items:center}input[type=text]{min-width:0;flex:1;padding:13px;border:1px solid #d4dbe5;border-radius:10px;font-size:16px}
 button,.camera{border:0;border-radius:10px;padding:12px 13px;font-size:15px;font-weight:650;background:#1d65c1;color:white;cursor:pointer}
@@ -20,24 +39,64 @@ input[type=file]{display:none}.pending{margin-top:12px;padding:11px;background:#
 .grid button{padding:0;background:transparent;position:relative}.grid button img{display:block}.grid button span{position:absolute;top:4px;left:4px;background:#a32929;color:#fff;border-radius:20px;padding:2px 7px;font-size:12px}
 .pendingbuttons{display:flex;gap:8px;margin-top:10px}.pendingbuttons button{flex:1}
 .muted{color:#748094;font-size:13px;margin-top:10px;line-height:1.5}.empty{text-align:center;color:#778195;padding:20px 5px}
-#toast{display:none;position:fixed;bottom:18px;left:14px;right:14px;max-width:520px;margin:auto;background:#152238;color:white;padding:12px;border-radius:11px;text-align:center}
+#toast{display:none;position:fixed;bottom:18px;left:14px;right:14px;max-width:520px;margin:auto;background:#152238;color:white;padding:12px;border-radius:11px;text-align:center;z-index:99}
+table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border-bottom:1px solid #e1e6ed;padding:9px 6px;text-align:right;font-size:14px}th{background:#f3f5f8}
+.downloads{display:flex;gap:8px;margin-top:12px}.downloads button{flex:1}
+
+.camOverlay{position:fixed;inset:0;background:#000;z-index:200;display:none;flex-direction:column}
+.camOverlay video{flex:1;width:100%;object-fit:cover;background:#000}
+.camTop{display:flex;justify-content:space-between;align-items:center;color:#fff;padding:14px;font-weight:700}
+.camBottom{display:flex;gap:10px;padding:16px;padding-bottom:30px;background:#000}
+.camBottom button{flex:1;padding:16px;font-size:17px}
+.shutter{background:#fff!important;color:#000!important;border-radius:50px!important}
 </style>
 </head>
 <body>
-<header><h1>📷 IHSA2 SOWAR</h1><div class="sub">تصوير الصور وإحصاؤها حسب كل اسم</div></header>
 <section class="panel">
- <div style="font-weight:700;margin-bottom:9px">إضافة اسم</div>
- <div class="row"><input id="nameInput" type="text" placeholder="كتب الاسم هنا"><button id="addName">إضافة</button></div>
+<div style="font-weight:700;margin-bottom:9px">إضافة اسم</div>
+<div class="row"><input id="nameInput" type="text" placeholder="كتب الاسم هنا"><button id="addName">إضافة</button></div>
 </section>
+
+<section class="panel">
+<div style="font-weight:700;margin-bottom:9px">🔍 البحث بالاسم</div>
+<div class="row"><input id="searchInput" type="text" placeholder="بحث بالاسم..."></div>
+</section>
+
 <section class="panel summary"><span>المجموع العام للصور المحفوظة</span><strong id="total">0</strong></section>
+
 <main id="people"><div class="empty">زيد الاسم الأول باش تبدا.</div></main>
+
+<section class="panel">
+<div style="font-weight:700">📊 الإحصاء</div>
+<div class="muted" id="statsLine">مازال ما كاين حتى اسم.</div>
+<div id="statsTable"></div>
+<div class="downloads">
+<button id="downloadPdf" class="save">📄 تحميل PDF - الإحصاء الكامل</button>
+<button id="downloadCsv" class="secondary">⬇ تحميل CSV</button>
+</div>
+<div class="downloads">
+<button id="copyStats" class="secondary">📋 نسخ الإحصاء</button>
+<button id="openStats" class="secondary">🔗 فتح الإحصاء فصفحة جديدة</button>
+</div>
+<div class="muted">مهم: حل البرنامج فـ Safari مباشرة، ماشي داخل Meta AI. فـ Meta AI التحميل مبلوكي. إلا ما هبطش، دير نسخ الإحصاء.</div>
+</section>
+
 <p class="muted">الصور والأسماء كيتخزنو فهاد الجهاز والمتصفح. ما تمسحش بيانات الموقع أو Safari باش ما تضيعش. من الأفضل الاحتفاظ بنسخة احتياطية.</p>
+<div id="camOverlay" class="camOverlay">
+<div class="camTop"><span id="camPerson">كاميرا</span><span id="camCount">0 صورة</span></div>
+<video id="camVideo" autoplay="" playsinline="" muted=""></video>
+<div class="camBottom">
+<button id="camClose" class="secondary" style="background:#333;color:#fff">إنهاء / رجوع</button>
+<button id="camShoot" class="shutter">📸 صوّر</button>
+</div>
+<div style="color:#ccc;text-align:center;padding-bottom:20px;font-size:13px">صور قد ما بغيتي، وعاد دير إنهاء، ومن بعد حفظ الكل</div>
+</div>
 <div id="toast"></div>
 <script>
 (()=>{
 'use strict';
 const DB_NAME='ihsa2SowarDB', PHOTO_STORE='photos', PERSON_STORE='people';
-let db;const queues=new Map(),objectUrls=[];
+let db;const queues=new Map(),objectUrls=[];let searchTerm='';
 const request=indexedDB.open(DB_NAME,1);
 request.onupgradeneeded=()=>{const d=request.result;if(!d.objectStoreNames.contains(PHOTO_STORE))d.createObjectStore(PHOTO_STORE,{keyPath:'id',autoIncrement:true});if(!d.objectStoreNames.contains(PERSON_STORE))d.createObjectStore(PERSON_STORE,{keyPath:'id',autoIncrement:true});};
 request.onsuccess=()=>{db=request.result;render().catch(()=>toast('وقع مشكل فقراءة البيانات'))};
@@ -46,56 +105,216 @@ function store(name,mode='readonly'){return db.transaction(name,mode).objectStor
 function getAll(name){return new Promise((resolve,reject)=>{const r=store(name).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function save(name,value){return new Promise((resolve,reject)=>{const r=store(name,'readwrite').put(value);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function remove(name,id){return new Promise((resolve,reject)=>{const r=store(name,'readwrite').delete(id);r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error)})}
-function toast(message){const el=document.getElementById('toast');el.textContent=message;el.style.display='block';setTimeout(()=>el.style.display='none',2500)}
+function toast(m){const el=document.getElementById('toast');el.textContent=m;el.style.display='block';setTimeout(()=>el.style.display='none',3000)}
 function addPreviewUrl(blob){const u=URL.createObjectURL(blob);objectUrls.push(u);return u}
-async function render(){
- if(!db)return;
- objectUrls.forEach(URL.revokeObjectURL);objectUrls.length=0;
- const people=await getAll(PERSON_STORE),photos=await getAll(PHOTO_STORE);
- document.getElementById('total').textContent=photos.length;
- const root=document.getElementById('people');root.innerHTML='';
- if(!people.length){root.innerHTML='<div class="empty">مازال ما زدتي حتى اسم.</div>';return}
- for(const person of people){
-  const saved=photos.filter(x=>x.personId===person.id).sort((a,b)=>b.created-a.created);
-  const queue=queues.get(person.id)||[];
-  const card=document.createElement('section');card.className='person';
-  const head=document.createElement('div');head.className='personhead';
-  const name=document.createElement('div');name.className='personname';name.textContent=person.name;
-  const count=document.createElement('span');count.className='count';count.textContent=saved.length+' صورة محفوظة';
-  head.append(name,count);card.append(head);
-  const actions=document.createElement('div');actions.className='actions';
-  const label=document.createElement('label');label.className='camera';label.textContent='📸 تصوير / إضافة صورة';
-  const file=document.createElement('input');file.type='file';file.accept='image/*';file.capture='environment';
-  file.addEventListener('change',()=>{
-   const picked=Array.from(file.files||[]);
-   if(picked.length){const q=queues.get(person.id)||[];q.push(...picked);queues.set(person.id,q);toast('تزادت '+picked.length+' صورة للائحة المؤقتة. تقدر تزيد صور أخرى.');render();}
-   file.value='';
-  });
-  label.append(file);
-  const rename=document.createElement('button');rename.className='secondary';rename.textContent='تغيير الاسم';
-  rename.onclick=async()=>{const v=prompt('الاسم الجديد:',person.name);if(v&&v.trim()){person.name=v.trim();await save(PERSON_STORE,person);render()}};
-  const delPerson=document.createElement('button');delPerson.className='danger';delPerson.textContent='حذف الاسم';
-  delPerson.onclick=async()=>{if(confirm('حذف الاسم وجميع الصور المحفوظة ديالو؟')){for(const p of saved)await remove(PHOTO_STORE,p.id);queues.delete(person.id);await remove(PERSON_STORE,person.id);render()}};
-  actions.append(label,rename,delPerson);card.append(actions);
-  if(queue.length){
-   const box=document.createElement('div');box.className='pending';
-   const title=document.createElement('b');title.textContent='صور قبل الحفظ: '+queue.length;box.append(title);
-   const grid=document.createElement('div');grid.className='grid';
-   queue.forEach((blob,index)=>{const b=document.createElement('button');b.type='button';const img=document.createElement('img');img.src=addPreviewUrl(blob);img.alt='صورة قيد الانتظار';const x=document.createElement('span');x.textContent='×';b.append(img,x);b.onclick=()=>{const q=queues.get(person.id)||[];q.splice(index,1);queues.set(person.id,q);render()};grid.append(b)});
-   box.append(grid);
-   const btns=document.createElement('div');btns.className='pendingbuttons';
-   const saveAll=document.createElement('button');saveAll.className='save';saveAll.textContent='💾 حفظ الكل ('+queue.length+')';
-   saveAll.onclick=async()=>{saveAll.disabled=true;try{for(const blob of queue)await save(PHOTO_STORE,{personId:person.id,blob,type:blob.type||'image/jpeg',created:Date.now()});queues.delete(person.id);toast('تحفظات '+queue.length+' صورة باسم '+person.name);await render()}catch(e){saveAll.disabled=false;toast('ما قدرناش نحفظو جميع الصور. تأكد من مساحة الهاتف.')}};
-   const cancel=document.createElement('button');cancel.className='danger';cancel.textContent='إلغاء الصور';cancel.onclick=()=>{if(confirm('تلغي الصور اللي مازال ما تحفظاتش؟')){queues.delete(person.id);render()}};
-   btns.append(saveAll,cancel);box.append(btns);card.append(box);
-  }
-  if(saved.length){const grid=document.createElement('div');grid.className='grid';for(const item of saved){const img=document.createElement('img');img.src=addPreviewUrl(item.blob);img.alt=person.name;grid.append(img)}card.append(grid)}
-  if(!saved.length&&!queue.length){const note=document.createElement('div');note.className='muted';note.textContent='مازال ما كايناش صور فهاد الخانة.';card.append(note)}
-  root.append(card);
- }
+function downloadBlob(blob,filename){
+  try{
+    const u=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=u;a.download=filename;a.style.display='none';
+    document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},3000);
+    return u;
+  }catch(e){ return null; }
 }
+function openBlobInNewTab(blob){
+  const u=URL.createObjectURL(blob);
+  const w=window.open(u,'_blank');
+  if(!w){ toast('السماح بالنوافذ المنبثقة مسدود، دير نسخ الإحصاء'); }
+  return u;
+}
+function buildStatsText(stats,total){
+  let t='IHSA2 SOWAR - الاحصاء\n'+new Date().toLocaleString('ar-MA')+'\nعدد الأشخاص: '+stats.length+'\nمجموع الصور: '+total+'\n\n';
+  stats.forEach(s=>{t+=s.name+' | محفوظة: '+s.saved+' | مؤقتة: '+s.pending+'\n'});
+  return t;
+}
+
+async function getStats(){
+  const people=await getAll(PERSON_STORE),photos=await getAll(PHOTO_STORE);
+  return people.map(p=>({id:p.id,name:p.name,saved:photos.filter(x=>x.personId===p.id).length,pending:(queues.get(p.id)||[]).length}));
+}
+
+
+let camStream=null, camPersonId=null;
+async function openCamera(personId,personName){
+  camPersonId=personId;
+  document.getElementById('camPerson').textContent='كاميرا - '+personName;
+  const overlay=document.getElementById('camOverlay');overlay.style.display='flex';
+  try{
+    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    const v=document.getElementById('camVideo');v.srcObject=camStream;await v.play();
+    updateCamCount();
+  }catch(e){ toast('ما قدرناش نحلو الكاميرا، خدم بالزر الآخر ديال إضافة صورة'); closeCamera(); }
+}
+function updateCamCount(){
+  const q=queues.get(camPersonId)||[];
+  document.getElementById('camCount').textContent=q.length+' صورة';
+}
+function closeCamera(){
+  if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null;}
+  document.getElementById('camOverlay').style.display='none';
+  render();
+}
+function takePhoto(){
+  const v=document.getElementById('camVideo');
+  if(!v.videoWidth){toast('تسنى الكاميرا تحل');return;}
+  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;
+  c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+  c.toBlob(blob=>{
+    if(!blob){toast('ما تصوراتش، عاود');return;}
+    const q=queues.get(camPersonId)||[];q.push(blob);queues.set(camPersonId,q);
+    updateCamCount();toast('تزادت صورة، كمل صور الأخرى');
+    // small vibration / flash effect
+    try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
+  },'image/jpeg',0.85);
+}
+document.getElementById('camShoot').onclick=takePhoto;
+document.getElementById('camClose').onclick=closeCamera;
+
+async function render(){
+  if(!db)return;
+  objectUrls.forEach(URL.revokeObjectURL);objectUrls.length=0;
+  const people=await getAll(PERSON_STORE),photos=await getAll(PHOTO_STORE);
+  document.getElementById('total').textContent=photos.length;
+  // stats
+  const stats=people.map(p=>({name:p.name,saved:photos.filter(x=>x.personId===p.id).length,pending:(queues.get(p.id)||[]).length}));
+  document.getElementById('statsLine').textContent='عدد الأشخاص: '+people.length+' | مجموع الصور: '+photos.length;
+  document.getElementById('statsTable').innerHTML = stats.length ? '<table><tr><th>الاسم</th><th>محفوظة</th><th>مؤقتة</th></tr>'+stats.map(s=>'<tr><td>'+s.name.replace(/</g,'&lt;')+'</td><td>'+s.saved+'</td><td>'+s.pending+'</td></tr>').join('')+'</table>' : '';
+  const root=document.getElementById('people');root.innerHTML='';
+  if(!people.length){root.innerHTML='<div class="empty">مازال ما زدتي حتى اسم.</div>';return}
+  const filtered = searchTerm ? people.filter(p=>p.name.toLocaleLowerCase().includes(searchTerm.toLocaleLowerCase())) : people;
+  if(!filtered.length){root.innerHTML='<div class="empty">ما كاين حتى اسم كيطابق البحث: '+searchTerm+'</div>';return}
+  for(const person of filtered){
+    const saved=photos.filter(x=>x.personId===person.id).sort((a,b)=>b.created-a.created);
+    const queue=queues.get(person.id)||[];
+    const card=document.createElement('section');card.className='person';
+    const head=document.createElement('div');head.className='personhead';
+    const name=document.createElement('div');name.className='personname';name.textContent=person.name;
+    const count=document.createElement('span');count.className='count';count.textContent=saved.length+' صورة محفوظة';
+    head.append(name,count);card.append(head);
+    const actions=document.createElement('div');actions.className='actions';
+    const label=document.createElement('label');label.className='camera';label.textContent='📸 تصوير / إضافة صورة';
+    const file=document.createElement('input');file.type='file';file.accept='image/*';file.multiple=true;
+    file.addEventListener('change',()=>{const picked=Array.from(file.files||[]);if(picked.length){const q=queues.get(person.id)||[];q.push(...picked);queues.set(person.id,q);toast('تزادت '+picked.length+' صورة للائحة المؤقتة.');render();}file.value='';});
+    label.append(file);
+    const rename=document.createElement('button');rename.className='secondary';rename.textContent='تغيير الاسم';
+    rename.onclick=async()=>{const v=prompt('الاسم الجديد:',person.name);if(v&&v.trim()){person.name=v.trim();await save(PERSON_STORE,person);render()}};
+    const delPerson=document.createElement('button');delPerson.className='danger';delPerson.textContent='حذف الاسم';
+    delPerson.onclick=async()=>{if(confirm('حذف الاسم وجميع الصور المحفوظة ديالو؟')){for(const p of saved)await remove(PHOTO_STORE,p.id);queues.delete(person.id);await remove(PERSON_STORE,person.id);render()}};
+    const camBtn=document.createElement('button');camBtn.textContent='📷 كاميرا سريعة (صور بزاف)';
+    camBtn.onclick=()=>openCamera(person.id,person.name);
+    actions.append(camBtn,label,rename,delPerson);card.append(actions);
+    if(queue.length){
+      const box=document.createElement('div');box.className='pending';
+      const title=document.createElement('b');title.textContent='صور قبل الحفظ: '+queue.length;box.append(title);
+      const grid=document.createElement('div');grid.className='grid';
+      queue.forEach((blob,index)=>{const b=document.createElement('button');b.type='button';const img=document.createElement('img');img.src=addPreviewUrl(blob);const x=document.createElement('span');x.textContent='×';b.append(img,x);b.onclick=()=>{const q=queues.get(person.id)||[];q.splice(index,1);queues.set(person.id,q);render()};grid.append(b)});
+      box.append(grid);
+      const btns=document.createElement('div');btns.className='pendingbuttons';
+      const saveAll=document.createElement('button');saveAll.className='save';saveAll.textContent='💾 حفظ الكل ('+queue.length+')';
+      saveAll.onclick=async()=>{saveAll.disabled=true;try{const n=queue.length;for(const blob of queue)await save(PHOTO_STORE,{personId:person.id,blob,type:blob.type||'image/jpeg',created:Date.now()});queues.delete(person.id);toast('تحفظات '+n+' صورة باسم '+person.name);await render()}catch(e){saveAll.disabled=false;toast('ما قدرناش نحفظو جميع الصور. تأكد من مساحة الهاتف.')}};
+      const cancel=document.createElement('button');cancel.className='danger';cancel.textContent='إلغاء الصور';cancel.onclick=()=>{if(confirm('تلغي الصور اللي مازال ما تحفظاتش؟')){queues.delete(person.id);render()}};
+      btns.append(saveAll,cancel);box.append(btns);card.append(box);
+    }
+    if(saved.length){const grid=document.createElement('div');grid.className='grid';for(const item of saved){const img=document.createElement('img');img.src=addPreviewUrl(item.blob);img.alt=person.name;img.style.cursor='pointer';img.title='اضغط لحذف هاد الصورة';img.onclick=async()=>{if(confirm('تحذف هاد الصورة المحفوظة؟')){await remove(PHOTO_STORE,item.id);render()}};grid.append(img)}card.append(grid)}
+    if(!saved.length&&!queue.length){const note=document.createElement('div');note.className='muted';note.textContent='مازال ما كايناش صور فهاد الخانة.';card.append(note)}
+    root.append(card);
+  }
+}
+
 document.getElementById('addName').onclick=async()=>{const input=document.getElementById('nameInput'),name=input.value.trim();if(!name){toast('كتب الاسم أولا');return}const people=await getAll(PERSON_STORE);if(people.some(p=>p.name.toLocaleLowerCase()===name.toLocaleLowerCase())){toast('هاد الاسم موجود من قبل');return}await save(PERSON_STORE,{name});input.value='';await render()};
 document.getElementById('nameInput').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('addName').click()});
+document.getElementById('searchInput').addEventListener('input',e=>{searchTerm=e.target.value.trim();render()});
+
+document.getElementById('downloadCsv').onclick=async()=>{
+  try{
+    const stats=await getStats();
+    let csv='\uFEFFالاسم,صور محفوظة,صور مؤقتة\n'+stats.map(s=>'"'+s.name.replace(/"/g,'""')+'",'+s.saved+','+s.pending).join('\n');
+    downloadBlob(new Blob([csv],{type:'text/csv;charset=utf-8'}),'ihsa2-sowar-stats.csv');
+    toast('تم تحميل CSV');
+  }catch(e){toast('ما قدرناش نحملو CSV')}
+};
+
+document.getElementById('downloadPdf').onclick=async()=>{
+  try{
+    const stats=await getStats();
+    const people=await getAll(PERSON_STORE);
+    const photos=await getAll(PHOTO_STORE);
+    const total=stats.reduce((a,s)=>a+s.saved,0);
+    const now=new Date().toLocaleString('ar-MA');
+    // Fallback if jsPDF not loaded
+    if(!window.jspdf || !window.jspdf.jsPDF){
+      let txt='IHSA2 SOWAR - الاحصاء الكامل
+'+now+'
+عدد الأشخاص: '+stats.length+'
+مجموع الصور: '+total+'
+
+';
+      stats.forEach(s=>{txt+=s.name+' - محفوظة: '+s.saved+' - مؤقتة: '+s.pending+'
+'});
+      const b=new Blob([txt],{type:'text/plain;charset=utf-8'});
+      downloadBlob(b,'ihsa2-sowar-stats.txt'); setTimeout(()=>openBlobInNewTab(b),500);
+      toast('تحملات نسخة نصية، حيت PDF ما خدمش');
+      return;
+    }
+    toast('كيتوجد PDF الكامل... تسنى شوية');
+    const {jsPDF}=window.jspdf; const doc=new jsPDF();
+    // Page 1 - Full stats
+    doc.setFont('helvetica','bold'); doc.setFontSize(20); doc.text('IHSA2 SOWAR',14,18);
+    doc.setFontSize(14); doc.text('Al-Ihsae Al-Kamil - Full Statistics',14,27);
+    doc.setFont('helvetica','normal'); doc.setFontSize(11);
+    doc.text('Date: '+new Date().toLocaleString('en-GB'),14,36);
+    doc.text('Total persons: '+stats.length,14,44);
+    doc.text('Total saved photos: '+total,14,52);
+    doc.text('Total pending photos: '+stats.reduce((a,s)=>a+s.pending,0),14,60);
+    let y=72;
+    doc.setFont('helvetica','bold'); doc.text('Name',14,y); doc.text('Saved',120,y); doc.text('Pending',150,y); y+=8;
+    doc.setFont('helvetica','normal');
+    if(!stats.length){ doc.text('No data yet.',14,y); }
+    for(const s of stats){
+      if(y>270){ doc.addPage(); y=20; }
+      doc.text(s.name,14,y); doc.text(String(s.saved),120,y); doc.text(String(s.pending),150,y); y+=8;
+    }
+    // Pages per person with thumbnails - full stats with photos
+    const blobToDataURL=(blob)=>new Promise((res)=>{const r=new FileReader(); r.onload=()=>res(r.result); r.readAsDataURL(blob);});
+    for(const person of people){
+      const personPhotos=photos.filter(x=>x.personId===person.id).sort((a,b)=>b.created-a.created);
+      if(!personPhotos.length) continue;
+      doc.addPage();
+      doc.setFont('helvetica','bold'); doc.setFontSize(16); doc.text(person.name,14,18);
+      doc.setFont('helvetica','normal'); doc.setFontSize(11); doc.text('Photos: '+personPhotos.length,14,27);
+      let px=14, py=35, count=0;
+      for(const ph of personPhotos){
+        try{
+          const dataUrl=await blobToDataURL(ph.blob);
+          doc.addImage(dataUrl,'JPEG',px,py,50,50);
+        }catch(e){}
+        px+=55; count++;
+        if(count%3===0){ px=14; py+=55; }
+        if(py>230){ doc.addPage(); px=14; py=20; }
+      }
+    }
+    doc.save('ihsa2-sowar-stats-kamil.pdf');
+    toast('تم تحميل PDF - الإحصاء الكامل');
+  }catch(e){
+    toast('وقع مشكل فـ PDF، جرب CSV ولا نسخ الإحصاء');
+  }
+};
+
+document.getElementById('copyStats').onclick=async()=>{
+  const stats=await getStats();const total=stats.reduce((a,s)=>a+s.saved,0);
+  const txt=buildStatsText(stats,total);
+  try{ await navigator.clipboard.writeText(txt); toast('تم النسخ، دابا الصقو فين بغيتي'); }
+  catch(e){ const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove(); toast('تم النسخ'); }
+};
+document.getElementById('openStats').onclick=async()=>{
+  const stats=await getStats();const total=stats.reduce((a,s)=>a+s.saved,0);
+  const txt=buildStatsText(stats,total);
+  const blob=new Blob([txt],{type:'text/plain;charset=utf-8'});
+  openBlobInNewTab(blob);
+  toast('تحلات صفحة الإحصاء، دير مشاركة > حفظ فـ Files');
+};
 })();
 </script>
+<script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script>
+
 </body></html>
